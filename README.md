@@ -17,7 +17,7 @@
 
 ### ACL4SSR_Online_Full.ini（Clash 主配置）
 
-在 ACL4SSR_Online_Full 原版基础上做了如下定制（2026-09-06，提交 0f40d36）：
+相对 ACL4SSR_Online_Full 原版的定制：
 
 - 删除不需要的分流：广告拦截（`BanAD`）、网易云音乐、微软 Bing
 - 微软云盘（OneDrive）并入 Ⓜ️ 微软服务
@@ -25,65 +25,42 @@
 - 巴哈姆特 → 🌍 国外媒体
 - 电报消息 → 📲 电报信息（组名与 ACL4SSR 标准一致，避免策略组引用缺失）
 - Ai平台 → 💬 OpenAi
+- 新增 `cdt均衡` 组（`select`），放在策略组列表末尾，避免被其他组名匹配干扰
+- 新增 `📱 TikTok` 组（`select`），规则插在 `ProxyMedia.list` 之前，确保 first-match-wins 先命中
 
-后续补充（2026-09-12，提交 `8bb286b` / `a18ac52` / `904826a` / `41b97e2`）：
+保留的分流组：🚀 节点选择、♻️ 自动选择（url-test 自动测速）、📲 电报信息、📹 油管视频、📺 奈飞视频、💬 OpenAi、📱 TikTok、🌍 国外媒体、🐟 漏网之鱼、🎮 游戏平台、Ⓜ️ 微软服务、📢 谷歌FCM、🍎 苹果服务、🎯 全球直连、🛑 全球拦截、🍃 应用净化、`cdt均衡`。
 
-- 新增 🇭🇰 香港均衡 负载均衡组，🌍 国外媒体 默认走它
-- 该组放在策略组列表末尾（避免被其他组名匹配干扰）
+#### cdt均衡
 
-后续补充（2026-11-15，提交 `5c5379a`）：
-
-- 新增 📱 TikTok 分流组，避开香港出口（TikTok 2020 年退出香港市场，香港 IP 被 302 到介绍页）
-- 规则插在 `ProxyMedia.list` 之前，确保 first-match-wins 先命中
-- 组定义沿用 💬 OpenAi 模式（`select` + 全部节点），组内可见全部节点、手动切换
-- Clash 与 sing-box 两份配置同步修改
-
-后续补充（2026-11-16）：
-
-- 📱 TikTok 组补 7 条域名：`ibytedtos.com`、`ipstatp.com`、`muscdn.com`、`tik-tokapi.com`（字节 CDN / 埋点 / 音乐 CDN / API 备用域）、`ttwstatic.com`（网页静态资源）、`tiktokcdn-eu.com`、`tiktokcdn-us.com`（后两个改为显式后缀，不再依赖 `tiktokcdn` 关键字兜底）
-- 起因：上游 `ProxyMedia.list` 把这几个域名归到 🌍 国外媒体，新组未覆盖，导致落到香港
-- 行号连带更新：香港均衡 71 → 78，📱 TikTok 组定义 61 → 68
-
-保留的分流组：🚀 节点选择、♻️ 自动选择（url-test 自动测速）、🇭🇰 香港均衡（load-balance 轮询）、📲 电报信息、📹 油管视频、📺 奈飞视频、💬 OpenAi、📱 TikTok、🌍 国外媒体、🎮 游戏平台、Ⓜ️ 微软服务、📢 谷歌FCM、🍎 苹果服务、🎯 全球直连、🛑 全球拦截、🍃 应用净化、🐟 漏网之鱼。
-
-#### 🇭🇰 香港均衡（负载均衡组）
-
-把香港 cdt 线路的多个节点分摊流量，避免单节点跑满或被限速。
+节点名含连续 `cdt`（不区分大小写）的节点自动进入该组，专用于流媒体。组本身是 **select 组**，同一时刻只走选中的那一个节点，由软路由脚本每 5 分钟按各 CDT 账号已用流量切换（脚本在软路由本地，不在本仓库）。
 
 | 项 | 值 |
 |---|---|
-| 组类型 | `load-balance`（需 mihomo / Clash.Meta 内核，原版 Clash Premium 不支持） |
-| 节点过滤 | `(?i)香港cdt` —— 只收节点名含「香港cdt」的线路，大小写不敏感 |
-| 健康检查 | `http://www.gstatic.com/generate_204` |
-| 检查间隔 | 300 秒 |
-| 均衡策略 | `round-robin`（真轮询：新连接轮流分配到组内不同节点） |
-| 引用位置 | 🚀 节点选择 第 3 顺位；🌍 国外媒体 **第 1 顺位（默认走均衡）** |
-| 在配置中的位置 | 策略组列表**末尾** |
+| 组类型 | `select` |
+| 节点过滤 | `(?i)cdt` —— 节点名含连续 `cdt` 即入组（如 `🇭🇰 香港cdt-1 reality`、`🇭🇰 香港cdt-2 reality`、`🇭🇰 香港cdt-3 hy2`） |
+| 引用位置 | 🚀 节点选择 第 3 顺位；📹 油管视频、🌍 国外媒体、🐟 漏网之鱼 **第 1 顺位（默认走它）** |
+| 在配置中的位置 | 策略组列表**末尾**（第 78 行） |
 
 对应配置行（`ACL4SSR_Online_Full.ini` 第 78 行）：
 
 ```ini
-custom_proxy_group=🇭🇰 香港均衡`load-balance`(?i)香港cdt`http://www.gstatic.com/generate_204`300`!!strategy=round-robin
+custom_proxy_group=cdt均衡`select`(?i)cdt
 ```
 
-> ⚠️ **末尾的 `` `!!strategy=round-robin `` 不可删除、也不可改成 5 段写法。** 这行是 6 段写法（多一段 `!!key=value`），依赖**自建转换后端的定制补丁**：后端会先剥离末尾所有 `!!` 开头的段放进扩展参数，再按「倒数第二段=test_url、最后一段=interval」解析，因此产出的 Clash 配置为 `strategy: round-robin` + `url: http://www.gstatic.com/generate_204` + `interval: 300`。
+> ⚠️ 节点过滤 `(?i)cdt` 是硬编码，**依赖节点命名**：节点名必须含连续 `cdt` 才会进组，改名后该组会变空，需同步调整过滤词。
 >
-> 若换成**官方原版** subconverter（无该补丁），这行会被解析成 `url: 300`、`interval: 0`，`strategy` 退化为默认的 `consistent-hashing`；若按上游源码「修正」成 5 段，则**均衡策略直接丢失**，只剩按目标地址哈希（同一网站固定走一个节点）。
->
-> ⚠️ 节点过滤 `(?i)香港cdt` 是硬编码，**依赖节点命名**。改名或换供应商后该组会变空，需同步调整过滤词。
->
-> ℹ️ `round-robin` 与 `consistent-hashing` 的差别：前者新连接轮流分配，单站点也能同时用上多个节点；后者按目标地址哈希，同一网站（youtube.com 等）的全部流量固定走一个节点，压不满多个节点。
+> ℹ️ 均衡（按流量选节点）由软路由脚本完成，不依赖 subconverter 的 `load-balance` 参数；节点名带 `cdt-N` 编号的会映射到同名 CDT 账号的已用流量。
 
 #### 📱 TikTok（避开香港出口）
 
-TikTok 于 2020 年退出香港市场，对香港 IP 硬性 302 到 `/about?lang=en` 介绍页，不返回内容流。2026-11-15 实测：
+TikTok 于 2020 年退出香港市场，对香港 IP 硬性 302 到 `/about?lang=en` 介绍页，不返回内容流。实测：
 
 | 节点 | 结果 |
 |---|---|
-| 🇭🇰 香港 cdt-1 | ❌ 302 → `/about`，title = `About \| TikTok` |
-| 🇸🇬 新加坡 | ✅ 正常首页 |
-| 🇰🇷 首尔 | ✅ 正常（首次遇 WAF 挑战页，浏览器自动过） |
-| 🇺🇸 圣何塞 | ✅ 正常首页 |
+| 🇭🇰 香港出口 | ❌ 302 → `/about`，title = `About \| TikTok` |
+| 🇸🇬 新加坡出口 | ✅ 正常首页 |
+| 🇰🇷 首尔出口 | ✅ 正常（首次遇 WAF 挑战页，浏览器自动过） |
+| 🇺🇸 圣何塞出口 | ✅ 正常首页 |
 
 组定义（`ACL4SSR_Online_Full.ini` 第 68 行）：
 
@@ -115,17 +92,16 @@ custom_proxy_group=📱 TikTok`select`[]🚀 节点选择`.*
 - 针对 sing-box 1.12+ 移除了 GEOIP 规则（`GEOIP,CN` / `GEOIP,LAN`），避免导入报错
 - 精简了部分分流（去广告相关规则已注释）
 - 漏网之鱼默认走代理线路
-- **不含负载均衡组**：sing-box 内核只有 `selector` / `urltest` 两种策略出站，没有 `load-balance` 类型，均衡能力仅在 Clash / mihomo 侧生效
-- AI 分流组名为 `💬 Ai平台`（Clash 侧为 `💬 OpenAi`），两端命名不同属历史差异
+- **不含 `cdt均衡` 组**：sing-box 内核只有 `selector` / `urltest` 两种策略出站，没有与 Clash `select` 对应的按流量均衡机制，均衡能力仅在 Clash / mihomo 侧生效
+- AI 分流组名为 `💬 Ai平台`（Clash 侧为 `💬 OpenAi`），两端命名不同
 - 含 `📱 TikTok` 组（与 Clash 侧同名），规则同样插在 `ProxyMedia` 之前
 
 ## ⚠️ 重要提醒
 
-- **请勿用 ACL4SSR 上游原版覆盖 `ACL4SSR_Online_Full.ini`**，上游原版会把已删除的广告拦截/网易音乐等规则加回来，且部分策略组名与订阅端不匹配会导致 Clash 内核校验失败。原版备份保存在本地 `D:\运维-订阅系统\rules\ACL4SSR_Online_Full_原版备份.ini`（不入库）。
+- **请勿用 ACL4SSR 上游原版覆盖 `ACL4SSR_Online_Full.ini`**，上游原版会把已删除的广告拦截/网易音乐等规则加回来，且部分策略组名与订阅端不匹配会导致 Clash 内核校验失败。
 - 该配置被以下订阅服务引用，修改后无需重新部署订阅前端（转换时实时拉取）：
   - Global-Reach 主订阅（SUBCONFIG / SBSUBCONFIG 环境变量）
   - cf-workers-sub 备用订阅（SUBCONFIG 环境变量）
-- **自建转换后端是定制编译版**（`subconverter:hot` 镜像，源码含「INI 末尾 `!!key=value` 段剥离」补丁），`ACL4SSR_Online_Full.ini` 第 78 行的 6 段写法依赖该补丁。换成官方原版镜像或按上游源码「修正」该行都会导致均衡组参数错位或策略丢失，详见上文「🇭🇰 香港均衡」小节的警告。
 
 ## 引用地址
 
